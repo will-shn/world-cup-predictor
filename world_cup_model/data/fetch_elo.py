@@ -1,28 +1,24 @@
 """
-Download Elo ratings from eloratings.net.
+Elo ratings loader / (legacy) eloratings.net downloader.
 
-The site does not offer a CSV export button, but it serves the same data the
-web UI uses as plain TSV files. No browser scraping is required.
+The World Cup 2026 project freezes Elo at the local snapshot:
 
-Key files on https://www.eloratings.net/
-    en.teams.tsv   - 3-letter code -> English display name (+ URL slug)
-    World.tsv      - current ratings for all teams
-    {Team_Slug}.tsv - match-by-match rating history for one national team
+    world_cup_model/data_files/elo_ratings.csv
+    columns: team, date, elo
 
-Run from the project root:
+With ``config.ELO_FROZEN = True`` (default), this module only *reads* that
+file and will not contact eloratings.net or overwrite the CSV.
 
-    python -m world_cup_model.data.fetch_elo
-    python -m world_cup_model.data.fetch_elo --current-only   # fast snapshot
-    python -m world_cup_model.data.fetch_elo --max-teams 20  # smoke test
-
-Output: world_cup_model/data_files/elo_ratings.csv
-        columns: team, date, elo
+Legacy download helpers remain below for archival use. To re-enable network
+refresh, set ``ELO_FROZEN = False`` in ``config.py`` and pass ``--force``.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
+import sys
 import time
 import unicodedata
 from typing import Iterable, Optional
@@ -30,7 +26,7 @@ from typing import Iterable, Optional
 import pandas as pd
 import requests
 
-from world_cup_model.config import DATA_DIR, ELO_CSV, NAME_MAP
+from world_cup_model.config import DATA_DIR, ELO_CSV, ELO_FROZEN, NAME_MAP
 
 BASE_URL = "https://www.eloratings.net"
 REQUEST_TIMEOUT = 30
@@ -276,14 +272,40 @@ def fetch_full_history(
     return out.sort_values(["team", "date"]).reset_index(drop=True)
 
 
+def load_frozen_elo_csv(path: str = ELO_CSV) -> pd.DataFrame:
+    """Load the frozen local Elo snapshot (no network)."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"Frozen Elo file missing: {path}. "
+            "Restore elo_ratings.csv from version control; live download is disabled."
+        )
+    df = pd.read_csv(path, parse_dates=["date"])
+    return df.sort_values(["team", "date"]).reset_index(drop=True)
+
+
 def build_elo_csv(
     output_path: str = ELO_CSV,
     current_only: bool = False,
     max_teams: Optional[int] = None,
     delay: float = DEFAULT_DELAY,
     verbose: bool = True,
+    force: bool = False,
 ) -> pd.DataFrame:
-    """Download Elo data and write elo_ratings.csv."""
+    """Return Elo data. By default loads the frozen CSV and never overwrites it."""
+    if ELO_FROZEN and not force:
+        df = load_frozen_elo_csv(output_path if os.path.exists(output_path) else ELO_CSV)
+        if verbose:
+            print(
+                "Elo ratings are frozen (World Cup 2026 complete). "
+                f"Using local snapshot: {output_path if os.path.exists(output_path) else ELO_CSV}"
+            )
+            print(
+                f"  {len(df):,} rows | {df['team'].nunique()} teams | "
+                f"{df['date'].min().date()} .. {df['date'].max().date()}"
+            )
+            print("  No download performed; CSV left unchanged.")
+        return df
+
     if verbose:
         mode = "current snapshot" if current_only else "full history"
         print(f"Downloading Elo ratings from {BASE_URL} ({mode})...")
@@ -313,36 +335,58 @@ def build_elo_csv(
 
 def main(argv: Optional[Iterable[str]] = None) -> None:
     parser = argparse.ArgumentParser(
-        description="Download Elo ratings from eloratings.net TSV files."
+        description=(
+            "Load frozen Elo ratings (default). "
+            "Live eloratings.net download is disabled while ELO_FROZEN is True."
+        )
     )
     parser.add_argument(
         "--output",
         default=ELO_CSV,
-        help=f"Output CSV path (default: {ELO_CSV})",
+        help=f"Elo CSV path (default: {ELO_CSV})",
     )
     parser.add_argument(
         "--current-only",
         action="store_true",
-        help="Only download today's ratings from World.tsv (fast, no history).",
+        help="(Legacy, requires --force) Download today's ratings only.",
     )
     parser.add_argument(
         "--max-teams",
         type=int,
         default=None,
-        help="Limit number of teams (for testing).",
+        help="(Legacy, requires --force) Limit teams when downloading history.",
     )
     parser.add_argument(
         "--delay",
         type=float,
         default=DEFAULT_DELAY,
-        help="Seconds between team requests when downloading full history.",
+        help="(Legacy, requires --force) Delay between team requests.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "Overwrite the frozen CSV with a live download. "
+            "Also requires ELO_FROZEN=False in config.py."
+        ),
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.force and ELO_FROZEN:
+        print(
+            "Refusing --force while config.ELO_FROZEN is True. "
+            "Set ELO_FROZEN = False in world_cup_model/config.py if you really "
+            "want to refresh elo_ratings.csv from the network.",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+
     build_elo_csv(
         output_path=args.output,
         current_only=args.current_only,
         max_teams=args.max_teams,
         delay=args.delay,
+        force=args.force,
     )
 
 

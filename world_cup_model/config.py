@@ -20,7 +20,11 @@ os.makedirs(DATA_DIR, exist_ok=True)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 RESULTS_CSV = os.path.join(DATA_DIR, "results.csv")          # Mart Jürisoo dataset
-ELO_CSV = os.path.join(DATA_DIR, "elo_ratings.csv")          # eloratings.net export
+ELO_CSV = os.path.join(DATA_DIR, "elo_ratings.csv")          # Frozen Elo snapshot (WC 2026)
+
+# World Cup 2026 is complete — keep the local Elo CSV as a fixed historical
+# artifact. fetch_elo will refuse to overwrite it while this flag is True.
+ELO_FROZEN = True
 
 # ---------------------------------------------------------------------------
 # Model hyperparameters
