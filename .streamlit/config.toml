@@ -1,9 +1,16 @@
 [theme]
-primaryColor = "#1B5E20"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1A1F2B"
-textColor = "#FAFAFA"
-font = "sans serif"
+base = "dark"
+primaryColor = "#F2C230"
+backgroundColor = "#123A2B"
+secondaryBackgroundColor = "#0C2A1F"
+textColor = "#ECEFE4"
+borderColor = "#2C5443"
+font = "Archivo:https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap"
+headingFont = "'Big Shoulders Display':https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800&display=swap"
+baseRadius = "small"
+
+[theme.sidebar]
+backgroundColor = "#0C2A1F"
 
 [server]
 headless = true
